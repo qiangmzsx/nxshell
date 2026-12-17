@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const readline = require('node:readline');
 const { encrypt } = require('../shell/common/utils/encrypt.js');
 const { Server } = require('nxshell-ssh2');
@@ -127,6 +127,147 @@ async function startSshServer() {
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
 }
+
+
+async function startBastionServer() {
+  const { privateKey } = crypto.generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+  });
+  const server = new Server({ hostKeys: [privateKey] }, (client) => {
+    client.on('authentication', (ctx) => {
+      if (ctx.method === 'password' && ctx.username === 'alice' && ctx.password === 'super-secret-password') {
+        ctx.accept();
+      } else {
+        ctx.reject();
+      }
+    });
+    client.on('ready', () => {
+      client.on('session', (accept) => {
+        const session = accept();
+        session.on('pty', (acceptPty) => { acceptPty && acceptPty(); });
+        session.on('shell', (acceptShell) => {
+          const stream = acceptShell();
+          let state = 'menu';
+          let lineBuffer = '';
+          const prompt = '[admin@target ~]$ ';
+          const write = (text) => stream.write(text);
+          write('Welcome to Baoleiji System.\r\nPlease select an IP Address:\r\n[1]10.170.0.214node001 ssh22admin\r\n[I]IP Address.[P]Previous page.[N]Next page.[Q]Quit.\r\nInput: ');
+          stream.on('data', (chunk) => {
+            lineBuffer += chunk.toString('utf8');
+            let idx;
+            while ((idx = lineBuffer.indexOf('\n')) >= 0) {
+              const line = lineBuffer.slice(0, idx).replace(/\r$/, '');
+              lineBuffer = lineBuffer.slice(idx + 1);
+              if (state === 'menu') {
+                if (line.trim().toUpperCase() === 'I') {
+                  state = 'ip';
+                  write('Input IP Address: ');
+                }
+              } else if (state === 'ip') {
+                if (line.trim() === '10.170.128.112') {
+                  state = 'targetMenu';
+                  write('Welcome to Baoleiji System.\r\nPlease select an IP Address:\r\n[1]10.170.128.112lobechat-test ssh22admin\r\n[P]Previous page.[N]Next page.[B]Back.[Q]Quit.\r\nInput: ');
+                }
+              } else if (state === 'targetMenu') {
+                if (line.trim() === '1') {
+                  state = 'shell';
+                  write('Last login: now\r\n' + prompt);
+                }
+              } else if (state === 'shell') {
+                if (line === 'exit') {
+                  stream.exit(0);
+                  stream.end();
+                  return;
+                }
+                if (line.startsWith('stty ')) {
+                  write(prompt);
+                  continue;
+                }
+                const beginMatch = /__NXSHELL_BEGIN_[a-f0-9]+__/.exec(line);
+                const endMatch = /__NXSHELL_END_[a-f0-9]+__/.exec(line);
+                const b64Match = /__nx_cmd_b64='([A-Za-z0-9+/=]+)'/.exec(line);
+                if (beginMatch && endMatch && b64Match) {
+                  let cmd = Buffer.from(b64Match[1], 'base64').toString('utf8');
+                  // The mock target only accepts simple safe commands.
+                  if (!/^(printf|echo|exit|sh -c)/.test(cmd)) cmd = 'echo blocked-by-test-target';
+                  const exec = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8' });
+                  write(beginMatch[0] + '\n' + (exec.stdout || '') + (exec.stderr || '') + endMatch[0] + ':' + (exec.status === null ? 1 : exec.status) + '\n');
+                  write(prompt);
+                }
+              }
+            }
+          });
+        });
+      });
+    });
+    client.on('error', () => {});
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return {
+    port: server.address().port,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+test('exec --via connects through interactive Baoleiji-style bastion menu', async () => {
+  const bastion = await startBastionServer();
+  try {
+    const dataDir = makeFixtureDataDir([
+      {
+        name: 'Bastion',
+        type: 'node',
+        description: 'fixture bastion',
+        uuid: 'bastion-uuid-1',
+        config: {
+          sessType: 'ssh',
+          protocal: 'ssh',
+          hostName: 'Bastion',
+          hostAddress: '127.0.0.1',
+          hostPort: String(bastion.port),
+          username: 'alice',
+          password: 'super-secret-password',
+          authType: 'password',
+          osType: 'auto',
+        },
+      },
+    ]);
+
+    const res = await runCli(
+      ['exec', '--via', 'Bastion', '--target', '10.170.128.112', '--json', '--timeout', '15', '--', 'printf via-ok'],
+      { NXSHELL_DATA_DIR: dataDir }
+    );
+    assert.equal(res.code, 0, res.stderr + res.stdout);
+    const parsed = JSON.parse(res.stdout);
+    assert.equal(parsed.viaBastion, true);
+    assert.equal(parsed.target, '10.170.128.112');
+    assert.equal(parsed.stdout, 'via-ok');
+    assert.equal(parsed.exitCode, 0);
+
+    const fail = await runCli(
+      ['exec', '--via', 'Bastion', '--target', '10.170.128.112', '--json', '--timeout', '15', '--', 'printf fail-out; exit 7'],
+      { NXSHELL_DATA_DIR: dataDir }
+    );
+    assert.equal(fail.code, 7, fail.stderr + fail.stdout);
+    const failJson = JSON.parse(fail.stdout);
+    assert.equal(failJson.exitCode, 7);
+    assert.equal(failJson.stdout, 'fail-out');
+
+    const missing = await runCli(
+      ['exec', '--via', 'Bastion', '--target', '10.170.128.113', '--json', '--timeout', '15', '--', 'hostname'],
+      { NXSHELL_DATA_DIR: dataDir }
+    );
+    assert.notEqual(missing.code, 0);
+    const missingJson = JSON.parse(missing.stdout);
+    assert.match(missingJson.error, /did not appear/i);
+  } finally {
+    await bastion.close();
+  }
+});
 
 test('sessions list/show reads encrypted NxShell config and redacts secrets', async () => {
   const dataDir = makeFixtureDataDir();
@@ -280,7 +421,7 @@ test('MCP server exposes session list and run command tools over stdio', async (
 
     const tools = await request('tools/list', {});
     const names = tools.result.tools.map((t) => t.name);
-    assert.deepEqual(names, ['nxshell_list_sessions', 'nxshell_get_session', 'nxshell_run_command']);
+    assert.deepEqual(names, ['nxshell_list_sessions', 'nxshell_get_session', 'nxshell_run_command', 'nxshell_run_via_bastion']);
 
     const list = await request('tools/call', { name: 'nxshell_list_sessions', arguments: {} });
     assert.equal(list.result.isError, false);

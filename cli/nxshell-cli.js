@@ -8,6 +8,7 @@ const {
   listSessionRecords,
 } = require('./lib/sessions');
 const { runSessionCommand, DEFAULT_TIMEOUT_MS, DEFAULT_MAX_OUTPUT_BYTES } = require('./lib/exec');
+const { runBastionCommand } = require('./lib/bastion');
 const { startMcpServer, LATEST_PROTOCOL_VERSION } = require('./lib/mcp');
 
 function getVersion() {
@@ -30,9 +31,13 @@ Commands:
   sessions show <session> [--json]
       Show one saved session (name, folder/name path, uuid or unique substring).
   exec [--session <session>] <session> [options] -- <command...>
-  exec <session> [options] -- <command...>
+  exec --via <bastion-session> --target <ip-or-host> [options] -- <command...>
       Run a non-interactive command on an SSH or localshell session.
+      With --via/--target, log in to an interactive bastion (e.g. Baoleiji),
+      select the target host in its menu, then run the command there.
       Options:
+        --via, --bastion <s>   Bastion session name/path/uuid
+        --target <ip|host>     Target host/IP to select inside the bastion menu
         --timeout <seconds>    Execution timeout (default 60, max 600)
         --max-output <size>    Max stdout/stderr bytes (e.g. 2m, default ${DEFAULT_MAX_OUTPUT_BYTES})
         --json                 Print structured JSON result
@@ -51,6 +56,7 @@ Examples:
   nxshell-cli sessions list
   nxshell-cli exec "罗辑思维堡垒机" -- "uname -a"
   nxshell-cli exec --session LocalShell --json -- "pwd && ls"
+  nxshell-cli exec --via Luojilab --target 10.170.128.112 -- "hostname; whoami"
   nxshell-cli mcp
 `;
   process.stdout.write(text);
@@ -148,6 +154,8 @@ async function cmdExec(args) {
   let timeoutSeconds = DEFAULT_TIMEOUT_MS / 1000;
   let maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES;
   let sessionQuery = '';
+  let viaQuery = '';
+  let targetHost = '';
   const commandParts = [];
   let afterDoubleDash = false;
 
@@ -163,6 +171,10 @@ async function cmdExec(args) {
       json = true;
     } else if (arg === '--session' || arg === '-s') {
       sessionQuery = args[++i] || '';
+    } else if (arg === '--via' || arg === '--bastion') {
+      viaQuery = args[++i] || '';
+    } else if (arg === '--target' || arg === '--target-host') {
+      targetHost = args[++i] || '';
     } else if (arg === '--timeout' || arg === '-t') {
       const parsed = parseTimeoutSeconds(args[++i]);
       if (parsed === null) throw new Error('Invalid --timeout value (seconds)');
@@ -174,27 +186,43 @@ async function cmdExec(args) {
     } else if (arg === '--help' || arg === '-h') {
       printHelp();
       return 0;
-    } else if (!sessionQuery) {
+    } else if (!sessionQuery && !viaQuery) {
       sessionQuery = arg;
     } else {
       commandParts.push(arg);
     }
   }
 
-  if (!sessionQuery) {
-    throw new Error('Session is required: nxshell-cli exec <session> -- <command>');
+  if (viaQuery) {
+    if (sessionQuery) {
+      throw new Error('Cannot combine a target session with --via; use --via <bastion> --target <host>');
+    }
+    if (!targetHost.trim()) {
+      throw new Error('--target <ip-or-host> is required when using --via <bastion>');
+    }
+  } else {
+    if (targetHost) {
+      throw new Error('--target can only be used together with --via <bastion>');
+    }
+    if (!sessionQuery) {
+      throw new Error('Session is required: nxshell-cli exec <session> -- <command>');
+    }
   }
   const command = commandParts.join(' ');
   if (!command.trim()) {
     throw new Error('Command is required: nxshell-cli exec <session> -- <command>');
   }
 
-  const record = resolveSession(sessionQuery);
+  let record = null;
   try {
-    const result = await runSessionCommand(record, command, {
+    record = resolveSession(viaQuery || sessionQuery);
+    const runOptions = {
       timeoutMs: Math.round(timeoutSeconds * 1000),
       maxOutputBytes,
-    });
+    };
+    const result = viaQuery
+      ? await runBastionCommand(record, targetHost, command, runOptions)
+      : await runSessionCommand(record, command, runOptions);
     if (json) {
       process.stdout.write(JSON.stringify(result, null, 2) + '\n');
     } else {
@@ -211,7 +239,12 @@ async function cmdExec(args) {
     return result.timedOut ? 124 : 1;
   } catch (e) {
     if (json) {
-      process.stdout.write(JSON.stringify({ error: e.message || String(e), session: record.publicInfo, command }, null, 2) + '\n');
+      process.stdout.write(JSON.stringify({
+        error: e.message || String(e),
+        session: record ? record.publicInfo : undefined,
+        target: targetHost || undefined,
+        command,
+      }, null, 2) + '\n');
     } else {
       process.stderr.write(`nxshell-cli: ${e.message || String(e)}\n`);
     }

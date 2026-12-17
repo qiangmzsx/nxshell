@@ -86,6 +86,7 @@ NxShell 自带 `nxshell-cli` 和 MCP stdio 服务，可让 agent 复用已保存
 ```bash
 nxshell-cli sessions list
 nxshell-cli exec "会话名称" -- "uname -a"
+nxshell-cli exec --via "堡垒机会话" --target 10.170.128.112 -- "hostname"
 nxshell-cli mcp
 ```
 

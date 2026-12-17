@@ -1,6 +1,6 @@
 {
   "name": "nxshell",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "description": "NxShell cross-platform SSH terminal",
   "main": "core/src/index.js",
   "scripts": {

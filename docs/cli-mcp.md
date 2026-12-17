@@ -87,6 +87,30 @@ nxshell-cli doctor
 nxshell-cli doctor --json
 ```
 
+
+### 通过交互式堡垒机跳转（Baoleiji 等）
+
+对于通过交互式菜单选择目标主机的 SSH 堡垒机（例如 Baoleiji 网关，登录后显示 `Please select an IP Address` / `Input:`），可以直接使用 `--via` + `--target`：
+
+```bash
+nxshell-cli exec --via "Luojilab" --target 10.170.128.112 -- "hostname; whoami"
+nxshell-cli exec --via "Luojilab" --target 10.170.128.112 --json --timeout 30 -- "df -h"
+```
+
+执行流程：
+
+1. 使用已保存的堡垒机会话登录并打开交互式 PTY shell。
+2. 自动在菜单中选择 `I`（IP Address），输入目标 IP/主机名。
+3. 在匹配到的目标条目中选中对应编号，等待目标 shell 提示符。
+4. 关闭回显后执行命令，通过随机标记捕获真实输出和退出码。
+
+说明：
+
+- 目标主机由堡垒机自动使用其配置的账号登录（例如 `admin`），CLI 不需要目标主机密码或私钥。
+- 通过堡垒机执行时 stdout/stderr 由 PTY 合并，统一放在 `stdout` 返回，`stderr` 为空。
+- 目标 IP/主机名必须在堡垒机菜单中出现，否则返回错误。
+- 堡垒机会话本身仍需支持普通 SSH 密码或密钥登录（`keyboard-interactive` 交互认证暂不支持）。
+
 ## MCP 服务
 
 启动 stdio MCP 服务：
@@ -117,6 +141,7 @@ MCP 客户端配置示例（路径按实际安装位置调整）：
 | `nxshell_list_sessions` | 列出已保存会话，可按 `query` / `protocol` 过滤；不包含密钥 |
 | `nxshell_get_session` | 查看单个会话的脱敏元数据 |
 | `nxshell_run_command` | 在指定 SSH 或 localshell 会话上执行非交互命令，返回 stdout、stderr、exitCode |
+| `nxshell_run_via_bastion` | 登录交互式堡垒机会话（如 Baoleiji），选择目标 IP 后在目标主机上执行命令 |
 
 `nxshell_run_command` 参数：
 
@@ -129,11 +154,22 @@ MCP 客户端配置示例（路径按实际安装位置调整）：
 }
 ```
 
+`nxshell_run_via_bastion` 参数：
+
+```json
+{
+  "bastion": "Luojilab",
+  "target": "10.170.128.112",
+  "command": "hostname; whoami",
+  "timeoutSeconds": 60
+}
+```
+
 适合 agent 的执行建议：
 
 - 使用非交互命令，例如 `apt-get install -y ...`、`</dev/null`、`--non-interactive`。
 - 需要切换目录时使用 `cd /path && command`，因为每次调用是独立执行。
-- 密码认证和私钥认证（`authType: "cert"` + `cert`/`passphrase`）已支持；`keyboard-interactive` 和 `socksv5` 代理暂不支持 CLI/MCP。
+- 密码认证和私钥认证（`authType: "cert"` + `cert`/`passphrase`）已支持；`keyboard-interactive` 和 `socksv5` 代理暂不支持 CLI/MCP。交互式菜单型堡垒机使用 `--via`/`--target`（或 MCP `nxshell_run_via_bastion`）即可跳转。
 
 ## 环境变量
 

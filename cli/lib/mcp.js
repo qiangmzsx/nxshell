@@ -8,6 +8,7 @@ const {
   filterSessionRecords,
 } = require('./sessions');
 const { runSessionCommand, DEFAULT_TIMEOUT_MS, DEFAULT_MAX_OUTPUT_BYTES } = require('./exec');
+const { runBastionCommand } = require('./bastion');
 
 const LATEST_PROTOCOL_VERSION = '2025-06-18';
 
@@ -76,6 +77,41 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'nxshell_run_via_bastion',
+    description: 'Run a command on a target host through an interactive SSH bastion/gateway (such as Baoleiji) that presents a host selection menu. The CLI logs in to the bastion session, selects the target IP/host, and runs the command there.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bastion: {
+          type: 'string',
+          description: 'Saved NxShell bastion session name, path, uuid or unique substring (for example "Luojilab").',
+        },
+        target: {
+          type: 'string',
+          description: 'Target IP address or hostname to choose in the bastion menu (for example "10.170.128.112").',
+        },
+        command: {
+          type: 'string',
+          description: 'Shell command to execute on the target host.',
+        },
+        timeoutSeconds: {
+          type: 'number',
+          description: 'Optional execution timeout in seconds (default 60, max 600).',
+          minimum: 1,
+          maximum: 600,
+        },
+        maxOutputBytes: {
+          type: 'number',
+          description: 'Optional output cap for stdout (default 2 MiB).',
+          minimum: 1024,
+          maximum: 10485760,
+        },
+      },
+      required: ['bastion', 'target', 'command'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 function getVersion() {
@@ -140,6 +176,29 @@ async function callTool(name, args) {
       });
       return toolResult(result);
     }
+    case 'nxshell_run_via_bastion': {
+      if (typeof input.bastion !== 'string' || !input.bastion.trim()) {
+        throw new Error('Argument "bastion" is required');
+      }
+      if (typeof input.target !== 'string' || !input.target.trim()) {
+        throw new Error('Argument "target" is required');
+      }
+      if (typeof input.command !== 'string' || !input.command.trim()) {
+        throw new Error('Argument "command" is required');
+      }
+      const timeoutSeconds = Number.isFinite(Number(input.timeoutSeconds))
+        ? Math.min(Math.max(Number(input.timeoutSeconds), 1), 600)
+        : DEFAULT_TIMEOUT_MS / 1000;
+      const maxOutputBytes = Number.isFinite(Number(input.maxOutputBytes))
+        ? Math.min(Math.max(Number(input.maxOutputBytes), 1024), 10 * 1024 * 1024)
+        : DEFAULT_MAX_OUTPUT_BYTES;
+      const record = resolveSession(input.bastion);
+      const result = await runBastionCommand(record, input.target, input.command, {
+        timeoutMs: Math.round(timeoutSeconds * 1000),
+        maxOutputBytes,
+      });
+      return toolResult(result);
+    }
     default:
       throw new Error(`Unknown tool: ${name}`);
   }
@@ -180,6 +239,7 @@ function createMcpMessageHandler(options = {}) {
             instructions: [
               'Use nxshell_list_sessions to discover saved NxShell sessions.',
               'Use nxshell_run_command with a session name/path/uuid and a shell command to execute it.',
+              'For menu-driven SSH bastions (Baoleiji), use nxshell_run_via_bastion with bastion, target IP and command.',
               'Secrets (passwords, private keys) are never returned by these tools.',
               'Prefer non-interactive commands (for example add -y / </dev/null where needed).',
             ].join(' '),

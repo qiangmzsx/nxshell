@@ -395,6 +395,7 @@ async function runSessionCommand(record, command, options = {}) {
 module.exports = {
   DEFAULT_TIMEOUT_MS,
   DEFAULT_MAX_OUTPUT_BYTES,
+  connectSsh,
   runSessionCommand,
   runSshCommand,
   runLocalCommand,
