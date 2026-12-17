@@ -1,0 +1,44 @@
+#!/bin/sh
+set -e
+
+# Resolve symlinks so this launcher also works via /usr/local/bin/nxshell-cli.
+SOURCE="$0"
+while [ -L "$SOURCE" ]; do
+  DIR=$(CDPATH= cd -P "$(dirname -- "$SOURCE")" && pwd)
+  SOURCE=$(readlink "$SOURCE")
+  case "$SOURCE" in
+    /*) ;;
+    *) SOURCE="$DIR/$SOURCE" ;;
+  esac
+done
+
+SCRIPT_DIR=$(CDPATH= cd -P "$(dirname -- "$SOURCE")" && pwd)
+APP_ROOT=$(CDPATH= cd -P "$SCRIPT_DIR/.." && pwd)
+CLI_ENTRY="$APP_ROOT/cli/nxshell-cli.js"
+
+if [ ! -f "$CLI_ENTRY" ]; then
+  echo "nxshell-cli: cannot find $CLI_ENTRY" >&2
+  exit 1
+fi
+
+if [ -n "$NXSHELL_ELECTRON" ] && [ -x "$NXSHELL_ELECTRON" ]; then
+  ELECTRON_RUN_AS_NODE=1 exec "$NXSHELL_ELECTRON" "$CLI_ENTRY" "$@"
+fi
+
+# Packaged macOS app layout: Contents/Resources/app/bin/nxshell-cli
+if [ "$(uname -s)" = "Darwin" ] && [ -x "$APP_ROOT/../../MacOS/NxShell" ] && [ -f "$APP_ROOT/../../Info.plist" ]; then
+  ELECTRON_RUN_AS_NODE=1 exec "$APP_ROOT/../../MacOS/NxShell" "$CLI_ENTRY" "$@"
+fi
+
+# Development checkout / npm bin: use system node when available.
+if command -v node >/dev/null 2>&1; then
+  exec node "$CLI_ENTRY" "$@"
+fi
+
+# Fallback: standard macOS Application install path.
+if [ -x "/Applications/NxShell.app/Contents/MacOS/NxShell" ]; then
+  ELECTRON_RUN_AS_NODE=1 exec "/Applications/NxShell.app/Contents/MacOS/NxShell" "$CLI_ENTRY" "$@"
+fi
+
+echo "nxshell-cli: cannot locate Node.js or the NxShell app runtime" >&2
+exit 1

@@ -1,6 +1,6 @@
 {
   "name": "nxshell",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "NxShell cross-platform SSH terminal",
   "main": "core/src/index.js",
   "scripts": {
@@ -10,7 +10,9 @@
     "build": "npm run build:shell && npm run stage:shell && electron-builder --mac --publish never",
     "rebuild": "electron-builder install-app-deps",
     "start": "npm run stage:shell && NODE_ENV=development electron core/src/index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test:cli": "node --test test/cli.test.js",
+    "mcp": "node cli/nxshell-cli.js mcp"
   },
   "repository": {
     "type": "git",
@@ -36,5 +38,8 @@
   "devDependencies": {
     "electron": "^45.8.1",
     "electron-builder": "^26.18.0"
+  },
+  "bin": {
+    "nxshell-cli": "bin/nxshell-cli"
   }
 }

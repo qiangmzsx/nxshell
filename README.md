@@ -117,3 +117,15 @@ Here are some ideas to get you started:
 - 😄 Pronouns: ...
 - ⚡ Fun fact: ...
 -->
+
+
+## Agent CLI / MCP
+
+NxShell 自带 `nxshell-cli` 和 MCP stdio 服务，可让 agent 复用已保存的 SSH/LocalShell 会话执行命令。详细用法见 [docs/cli-mcp.md](docs/cli-mcp.md)。
+
+```bash
+nxshell-cli sessions list
+nxshell-cli exec "会话名称" -- "uname -a"
+nxshell-cli mcp
+```
+

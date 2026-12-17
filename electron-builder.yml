@@ -7,6 +7,9 @@ directories:
   buildResources: build
 files:
   - core/src/**/*
+  - cli/**/*
+  - bin/**/*
+  - shell/common/utils/encrypt.js
   - package.json
 asar: false
 extraResources:

@@ -79,6 +79,16 @@ QQ群： 199234440
 
 邮箱: 82828068 At qq.com
 
+## Agent CLI / MCP
+
+NxShell 自带 `nxshell-cli` 和 MCP stdio 服务，可让 agent 复用已保存的 SSH/LocalShell 会话执行命令。详细用法见 [docs/cli-mcp.md](docs/cli-mcp.md)。
+
+```bash
+nxshell-cli sessions list
+nxshell-cli exec "会话名称" -- "uname -a"
+nxshell-cli mcp
+```
+
 ## 支持NxShell
 当前NxShell仅支持中文和英语两种语言，如果您有其它语言优势，欢迎加入我们一起翻译更多的语言包(日语、德语、法语、英语等)
 
