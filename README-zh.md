@@ -58,27 +58,6 @@ node devtools/rundev.js
 
 欢迎提交bug到github的issue列表 [提交](https://github.com/nxshell/nxshell/issues)
 
-## 安装NxShell
-* 微软应用商店下载. [link](https://www.microsoft.com/store/apps/9N0NP4JJ192W)
-* Ubuntu官方商店snap下载. [link](https://snapcraft.io/nxshell)
-* Github官方release下载. [link](https://github.com/nxshell/nxshell/releases)
-* 安卓Alpha应用下载.[link](https://github.com/nxshell/nxshell-mobile/releases)
-* 安卓应用商店下载.[GP link](https://play.google.com/store/apps/details?id=com.nxshell.nxshell)
-* 从daily build 仓库下载安装. [link](http://106.15.238.81:52080/)
-> 由于DMG的Mac包没有签名, 需要右键菜单中的打开运行
-
-## 使用说明
-- NxShell社区二进制分发版本提供基础的SSH/SFTP功能供大家免费使用，支持作者继续提供好用的开发工具，欢迎捐献NxShell社区继续成长！
-- 如有公司/团队需要定制功能以及应用到私有软件仓库，请联系作者提供技术支持！
-
-## 联系我们
-
-微信号: yuniot8
-
-QQ群： 199234440
-
-邮箱: 82828068 At qq.com
-
 ## 命令行工具（CLI）与 MCP
 
 NxShell 安装包内置 `nxshell-cli`，可复用 NxShell 中已保存的 SSH / LocalShell 会话执行命令，并提供 MCP（Model Context Protocol）stdio 服务供 agent / 自动化工具调用。CLI 直接读取 NxShell 的加密会话配置，**不会输出或记录密码、私钥、passphrase**。
