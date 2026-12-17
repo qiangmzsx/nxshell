@@ -1,17 +1,17 @@
-appId: com.nxshell.nxshell2
-productName: NxShell2
+appId: com.nxshell.app
+productName: NxShell
 artifactName: ${productName}-${version}-${arch}.${ext}
 publish: null
 directories:
   output: release
   buildResources: build
 files:
-  - app/**/*
-  - dist/**/*
-  - legacy/**/*
+  - core/src/**/*
   - package.json
-asarUnpack:
-  - node_modules/node-pty/**
+asar: false
+extraResources:
+  - from: stage/apps
+    to: apps
 npmRebuild: true
 mac:
   category: public.app-category.developer-tools

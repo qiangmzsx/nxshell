@@ -1,40 +1,40 @@
 {
-  "name": "NxShell2",
-  "version": "1.0.0",
-  "description": "NxShell2 terminal client",
-  "main": "app/index.js",
+  "name": "nxshell",
+  "version": "1.9.0",
+  "description": "NxShell cross-platform SSH terminal",
+  "main": "core/src/index.js",
   "scripts": {
-    "start": "npm run build:renderer && electron ./app",
-    "build:renderer": "webpack --mode=production",
-    "build": "npm run build:renderer && electron-builder --mac --publish never",
+    "install:shell": "npm --prefix shell install --legacy-peer-deps --ignore-scripts && node scripts/post-install-shell.js",
+    "build:shell": "npm --prefix shell run build",
+    "stage:shell": "node scripts/stage-shell-app.js",
+    "build": "npm run build:shell && npm run stage:shell && electron-builder --mac --publish never",
     "rebuild": "electron-builder install-app-deps",
+    "start": "npm run stage:shell && NODE_ENV=development electron core/src/index.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "repository": {
     "type": "git",
-    "url": "https://gitee.com/nxshell_2/main.git"
+    "url": "https://github.com/nxshell/nxshell.git"
   },
   "author": "YaoSiHai",
-  "license": "GPL",
-  "devDependencies": {
-    "@ant-design/icons": "^5.6.1",
-    "@babel/core": "^7.23.5",
-    "@babel/preset-env": "^7.23.5",
-    "@babel/preset-react": "^7.23.3",
-    "antd": "^5.29.3",
-    "babel-loader": "^9.1.3",
-    "css-loader": "^6.8.1",
-    "electron": "^45.8.1",
-    "electron-builder": "^26.18.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "style-loader": "^3.3.3",
-    "webpack": "^5.89.0",
-    "webpack-cli": "^5.1.4",
-    "xterm": "^5.3.0",
-    "xterm-addon-fit": "^0.8.0"
-  },
+  "license": "GPL-3.0",
   "dependencies": {
-    "node-pty": "^1.1.0"
+    "@electron/remote": "^2.1.4",
+    "axios": "^0.21.1",
+    "font-list": "^1.3.1",
+    "lodash": "^4.17.19",
+    "node-pty": "^1.1.0",
+    "nxshell-ftp": "^0.3.11",
+    "nxshell-socksv5": "^0.0.6",
+    "nxshell-ssh2": "^1.6.1",
+    "nxshell-zmodem.js": "^0.1.10",
+    "semver": "^7.3.8",
+    "serialport": "^12.0.0",
+    "webdav": "^4.2.0",
+    "winston": "^3.3.3"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0"
   }
 }

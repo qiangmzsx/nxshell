@@ -133,3 +133,10 @@ dist
 
 # electron-builder output
 /release/
+
+# nxshell build staging
+/stage/
+.DS_Store
+core/node_modules
+shell/node_modules
+shell/dist
