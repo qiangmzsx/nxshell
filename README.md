@@ -55,6 +55,10 @@ node devtools/rundev.js
 - Support SFTP online editor
 - Support lrz/lsz command
 
+## Future(TODO)
+- Plugins
+- Port to run web browser
+
 ## Bug report and feature requests
 We collect bug reports and feature requests with GitHub [issues](https://github.com/nxshell/nxshell/issues).
 
@@ -63,61 +67,6 @@ Specifically, please search for related issues before creating a new one to avoi
 
 For feature request, please comment or vote under [issue#193](https://github.com/nxshell/nxshell/issues/193) for new or existing feature requests.
 We will focus on those most up-voted feature requests.
-
-
-## How to Install
- * Download from Microsoft App Store. [link](https://www.microsoft.com/store/apps/9N0NP4JJ192W)
- * Linux Download from Snapcraft. [link](https://snapcraft.io/nxshell)
- * Download from github release. [link](https://github.com/nxshell/nxshell/releases)
- * Android APP from github release(Alpha).[link](https://github.com/nxshell/nxshell-mobile/releases)
- * Android APP from Google Play.[link](https://play.google.com/store/apps/details?id=com.nxshell.nxshell)
- * Download package from our Daily build repo. [link](http://106.15.238.81:52080/)
-
-
-## Future(TODO)
-- Plugins
-- Port to run web browser
-
-## License
-- The NxShell community binary distribution version provides basic SSH/SFTP functions for everyone to use for free, and supports the author to continue to provide useful development tools. Welcome to donate to the NxShell community to continue to grow!
-- If the company/team needs to customize the function and apply it to the private software repository, please contact the author for technical support!
-
-## Language
-Current NxShell Only supports Chinese and English, If you are good at language translation, please contact us.
-
-## Real-world Uses
-Welcome to pull request [here](https://github.com/nxshell/nxshell/pulls), who use it in real team/company. We would love to have it in our list.
- 
- - NxShell team
-
-
-## Community
-* **GitHub Issues**: bug reports, feature requests, install issues, RFCs, thoughts, etc. [OPEN](https://github.com/nxshell/nxshell/issues/new)
-* **Slack**: Join our workspace to keep in touch with our core contributors and be part of our community. [JOIN HERE ](https://join.slack.com/t/nxshell/shared_invite/zt-1bty01q78-3NA1ZgTMDH1XUan27lMfyA)
-* **QQ Group**: 199234440
-* **Wechat**: yuniot8
-* **Email**: 82828068 At qq.com
-
-## Thanks our Contributors
-<a href="https://github.com/nxshell/shell/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=nxshell/shell" />
-</a>
-
-<!--
-**nxshell/nxshell** is a ✨ _special_ ✨ repository because its `README.md` (this file) appears on your GitHub profile.
-
-Here are some ideas to get you started:
-
-- 🔭 I’m currently working on ...
-- 🌱 I’m currently learning ...
-- 👯 I’m looking to collaborate on ...
-- 🤔 I’m looking for help with ...
-- 💬 Ask me about ...
-- 📫 How to reach me: ...
-- 😄 Pronouns: ...
-- ⚡ Fun fact: ...
--->
-
 
 ## CLI and MCP
 
@@ -239,4 +188,32 @@ Available tools:
 - `nxshell_run_via_bastion` — jump through an interactive bastion menu and run a command on the target host
 
 See [docs/cli-mcp.md](docs/cli-mcp.md) for full options, output schemas, bastion workflow and troubleshooting.
+
+## Language
+Current NxShell Only supports Chinese and English, If you are good at language translation, please contact us.
+
+## Real-world Uses
+Welcome to pull request [here](https://github.com/nxshell/nxshell/pulls), who use it in real team/company. We would love to have it in our list.
+ 
+ - NxShell team
+
+## Thanks our Contributors
+<a href="https://github.com/nxshell/shell/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=nxshell/shell" />
+</a>
+
+<!--
+**nxshell/nxshell** is a ✨ _special_ ✨ repository because its `README.md` (this file) appears on your GitHub profile.
+
+Here are some ideas to get you started:
+
+- 🔭 I’m currently working on ...
+- 🌱 I’m currently learning ...
+- 👯 I’m looking to collaborate on ...
+- 🤔 I’m looking for help with ...
+- 💬 Ask me about ...
+- 📫 How to reach me: ...
+- 😄 Pronouns: ...
+- ⚡ Fun fact: ...
+-->
 
