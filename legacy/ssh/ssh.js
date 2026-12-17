@@ -1,7 +1,20 @@
 var os = require('os');
+var fs = require('fs');
 var pty = require('node-pty');
-var shell = os.platform() === 'win32' ? 'powershell.exe' : 'bash';
-const { BrowserWindow, ipcMain } = require('electron/main')
+const { BrowserWindow, ipcMain } = require('electron');
+
+// macOS 上优先使用系统自带的 ssh 绝对路径，避免 GUI 启动时 PATH 不完整
+function resolveSshBinary() {
+  if (process.platform !== 'win32') {
+    const candidates = ['/usr/bin/ssh', '/usr/local/bin/ssh', '/opt/homebrew/bin/ssh'];
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return 'ssh';
+}
 
 // A ssh instance
 class SSHInstance {
@@ -10,34 +23,67 @@ class SSHInstance {
     this.sid = sessionId;
   }
 
-  link (bw, ip, port, username, authtype, password) {
-    
-    var cmd = `ssh ${username}@${ip}` + ' -p ' + `${port}`;
-    console.log("Startup ssh with cmd", cmd);
-    var ptyProcess = pty.spawn(shell, ['-c', cmd], {
-      name: 'xterm-color',
+  link (bw, ip, port, username, authtype, password, keyPath) {
+    const args = [];
+    if (port) {
+      args.push('-p', String(port));
+    }
+    if (authtype === 'sshkey' && keyPath) {
+      args.push('-i', keyPath);
+    }
+    args.push(`${username}@${ip}`);
+
+    const sshBin = resolveSshBinary();
+    console.log("Startup ssh with cmd", sshBin, args.join(' '));
+    var ptyProcess = pty.spawn(sshBin, args, {
+      name: 'xterm-256color',
       // Should same with UI
-      // TODO
-      cols: 80,
-      rows: 30,
-      cwd: process.env.HOME,
-      env: process.env
+      cols: 120,
+      rows: 40,
+      cwd: os.homedir(),
+      env: {
+        ...process.env,
+        TERM: 'xterm-256color',
+        LANG: process.env.LANG || 'en_US.UTF-8',
+      },
     });
 
     /* Fork a native ssh process */
     this.ssh_remote = ptyProcess;
     ptyProcess.onData((data) => {
-      // sshd to UI
-      bw.webContents.send('ssh-contents', {contents:data,sessionId:this.sid})
+      if (!bw.isDestroyed()) {
+        // sshd to UI
+        bw.webContents.send('ssh-contents', { contents: data, sessionId: this.sid });
+      }
+    });
+    ptyProcess.onExit(({ exitCode, signal }) => {
+      if (!bw.isDestroyed()) {
+        bw.webContents.send('ssh-exit', { sessionId: this.sid, exitCode, signal });
+      }
     });
   }
 
-  unlink() {
+  resize(cols, rows) {
+    if (this.ssh_remote && cols > 0 && rows > 0) {
+      this.ssh_remote.resize(cols, rows);
+    }
+  }
 
+  unlink() {
+    if (this.ssh_remote) {
+      try {
+        this.ssh_remote.kill();
+      } catch (e) {
+        console.error('Failed to kill ssh session', this.sid, e);
+      }
+      this.ssh_remote = null;
+    }
   }
 
   stdin(bw, body) {
-    this.ssh_remote.write(body.value)
+    if (this.ssh_remote) {
+      this.ssh_remote.write(body.value);
+    }
   }
 }
 
@@ -45,8 +91,8 @@ class SSHInstance {
 function sshStartConnect(event, body) {
   const webContents = event.sender
   const win = BrowserWindow.fromWebContents(webContents)
-  console.log("ssh-start-connect with body", body);
-  var id = this.create(win, body.ip, body.port, body.username, body.authtype, body.authpassword);
+  console.log("ssh-start-connect with body", Object.assign({}, body, { authpassword: body.authpassword ? '******' : undefined, authsshkey: body.authsshkey ? '******' : undefined }));
+  var id = this.create(win, body.ip, body.port, body.username, body.authtype, body.authpassword, body.authsshkey);
   return {sessionId:id}
 }
 
@@ -54,7 +100,17 @@ function sshRecvKey(event, body) {
     const webContents = event.sender
     const win = BrowserWindow.fromWebContents(webContents)
     console.log("ssh-recv-key", body);
-    this.instances[body.sessionId].stdin(win, body);
+    const instance = this.instances.find((item) => item.sid === body.sessionId);
+    if (instance) {
+      instance.stdin(win, body);
+    }
+}
+
+function sshResize(event, body) {
+    const instance = this.instances.find((item) => item.sid === body.sessionId);
+    if (instance) {
+      instance.resize(body.cols, body.rows);
+    }
 }
 
 class SSH {
@@ -65,18 +121,23 @@ class SSH {
       // SSH native method
       ipcMain.handle('ssh-start-connect', sshStartConnect.bind(this));
       ipcMain.on('ssh-recv-key', sshRecvKey.bind(this));
+      ipcMain.on('ssh-resize', sshResize.bind(this));
     }
   
-    create (bw, ip, port, username, authtype, authkey) {
+    create (bw, ip, port, username, authtype, authkey, keyPath) {
       var id = this.sid++;
       var ssh = new SSHInstance(id);
-      ssh.link(bw, ip, port, username, authtype, authkey);
+      ssh.link(bw, ip, port, username, authtype, authkey, keyPath);
       this.instances.push(ssh);
       return id;
     }
 
     delete (sid) {
-      // TODO
+      const idx = this.instances.findIndex((item) => item.sid === sid);
+      if (idx >= 0) {
+        this.instances[idx].unlink();
+        this.instances.splice(idx, 1);
+      }
     }
   }
   

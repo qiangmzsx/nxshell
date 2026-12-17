@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Menu, ConfigProvider, Modal, Flex, Title } from 'antd';
+import { Menu, ConfigProvider, Modal, Flex } from 'antd';
 import NewSSHContents from '../dialog/newssh';
 import NewSettingContents from '../dialog/setting'; 
 import { PlusOutlined } from '@ant-design/icons';

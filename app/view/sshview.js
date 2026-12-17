@@ -1,9 +1,8 @@
-import { Button, Flex, Divider, Col, Row } from 'antd';
-import { Typography } from 'antd';
 import { ApiOutlined } from '@ant-design/icons';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Terminal } from 'xterm';
+import { FitAddon } from 'xterm-addon-fit';
 import 'xterm/css/xterm.css';
 
 const SSHView = ({sessionId}) => {
@@ -12,12 +11,15 @@ const SSHView = ({sessionId}) => {
   useEffect(() => {
     const options = {
       cursorBlink: true, // 光标闪烁
-      fontFamily: '"DejaVu Sans Mono", monospace',
-      termName: 'xterm', 
+      fontFamily: 'Menlo, Monaco, "DejaVu Sans Mono", monospace',
+      fontSize: 14,
+      termName: 'xterm-256color',
       // 其他窗口选项...
     };
     console.log("SSHView new with sessionId", sessionId);
     const term = new Terminal(options);
+    const fitAddon = new FitAddon();
+    term.loadAddon(fitAddon);
     
     term.open(termRef.current);
     // 保存终端实例到 ref 中，以便在组件中访问
@@ -25,6 +27,11 @@ const SSHView = ({sessionId}) => {
 
     // Write some content to the terminal
     term.write('NxShell2 startup...\r\n');
+
+    // 终端尺寸变化时同步给 pty，避免窗口缩放后显示错位
+    const resizeDisposable = term.onResize(({ cols, rows }) => {
+      window.electronAPI.sshResize({ sessionId, cols, rows });
+    });
   
 
     // listen key, term 先获得key，发给nodejs，然后nodejs 发给sshd
@@ -36,22 +43,42 @@ const SSHView = ({sessionId}) => {
       } else {
         sendKeyToSSHD(e.key);
       }
-    })
+    });
 
     // 监听窗口大小变化事件
+    const fit = () => {
+      try {
+        fitAddon.fit();
+      } catch (error) {
+        console.error('Error fitting terminal:', error);
+      }
+    };
+    let rafId = requestAnimationFrame(fit);
+
     const handleResize = () => {
-      // 分屏 / 全屏等，计算此处的大小，并且跟pty 同步
-      // TODO
-      term.resize(120, 40);
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+      }
+      rafId = requestAnimationFrame(fit);
     };
     window.addEventListener('resize', handleResize);
 
-    // 手动触发一次以确保初始大小正确
-    handleResize();
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(handleResize);
+      resizeObserver.observe(termRef.current);
+    }
 
     // 清理函数
     return () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+      }
       window.removeEventListener('resize', handleResize);
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
+      resizeDisposable.dispose();
       term.dispose();
     };
   }, []);
@@ -74,10 +101,16 @@ const SSHView = ({sessionId}) => {
       }
     };
 
-    window.electronAPI.onUpdateSSHContentsArea(updateSSHContentsArea);
+    const removeContentsListener = window.electronAPI.onUpdateSSHContentsArea(updateSSHContentsArea);
+    const removeExitListener = window.electronAPI.onSSHExit((body) => {
+      if (termRef.current && body.sessionId == sessionId) {
+        termRef.current.write(`\r\n[SSH 会话已结束, exit code: ${body.exitCode}]\r\n`);
+      }
+    });
 
     return () => {
-      //window.electronAPI.offUpdateSSHContentsArea(updateSSHContentsArea);
+      removeContentsListener();
+      removeExitListener();
     };
   }, []);
 

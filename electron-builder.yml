@@ -1,0 +1,40 @@
+appId: com.nxshell.nxshell2
+productName: NxShell2
+artifactName: ${productName}-${version}-${arch}.${ext}
+publish: null
+directories:
+  output: release
+  buildResources: build
+files:
+  - app/**/*
+  - dist/**/*
+  - legacy/**/*
+  - package.json
+asarUnpack:
+  - node_modules/node-pty/**
+npmRebuild: true
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch:
+        - arm64
+  identity: "-"
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.inherit.plist
+  extendInfo:
+    LSMinimumSystemVersion: "12.0"
+    NSHighResolutionCapable: true
+dmg:
+  window:
+    width: 540
+    height: 380
+  contents:
+    - x: 130
+      y: 190
+    - x: 410
+      y: 190
+      type: link
+      path: /Applications

@@ -25,32 +25,12 @@ const App = () => {
      */
     if (panelId == null)
         return null;
-    /*
-    return (
-            <div>
-                <SSHView />
-            </div>  
-    );
-    */
     return (
                 <div>
                     {/* 这里放置你的组件内容 */}
                     <Panel panelId={panelId} key="panel1"/>   
                 </div>
-     )
-
-     //return (
-     //   <Layout >
-     //       <Content>
-     //           {/* 内容部分 */}
-     //           <div>
-     //               {/* 这里放置你的组件内容 */}
-     //               <Panel panelId={panelId} onSubmit={onSubmit}/>
-     //               {views}        
-     //           </div>
-     //       </Content>
-     //   </Layout>
-     //)
+     );
 };
 
 export default App;
