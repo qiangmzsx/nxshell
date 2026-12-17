@@ -62,7 +62,9 @@ nxshell-cli exec "罗辑思维堡垒机" --json --timeout 30 -- "df -h"
 
 - `--timeout <seconds>`：命令超时时间，默认 60 秒，最大 600 秒
 - `--max-output <size>`：stdout/stderr 各自的最大采集量，支持 `2m`、`512k` 等写法
-- `--json`：输出结构化结果：
+- `--pretty`：输出适合人看的格式化结果（带 Session/Command/Result 摘要和分隔的 stdout/stderr 区块）
+- `--format <raw|pretty|json>`：选择输出格式，默认 `raw`（原样透传命令输出）
+- `--json`：输出结构化 JSON 结果（等价于 `--format json`；JSON 字符串中的换行会按标准转义为 `\n`）：
 
 ```json
 {
@@ -79,6 +81,35 @@ nxshell-cli exec "罗辑思维堡垒机" --json --timeout 30 -- "df -h"
 ```
 
 退出码默认透传远端命令的退出码；超时返回 `124`；连接/参数错误返回 `1`。
+
+示例：
+
+```bash
+# 原样输出（适合管道/脚本）
+nxshell-cli exec LocalShell -- "pwd && ls"
+
+# 格式化输出（适合终端查看）
+nxshell-cli exec --via "Luojilab" --target 10.170.128.112 --pretty -- "hostname; whoami; cd /export/servers/ ; ll"
+
+# 结构化 JSON（适合 agent/程序解析）
+nxshell-cli exec --via "Luojilab" --target 10.170.128.112 --json -- "hostname; whoami; cd /export/servers/ ; ll"
+```
+
+`--pretty` 输出示例：
+
+```
+Session : 罗辑思维/Luojilab -> 10.170.128.112
+Mode    : via bastion (agw.luojilab.com)
+Command : hostname; whoami; cd /export/servers/ ; ll
+Result  : exit 0  [390 ms]
+
+----- stdout -----
+iv-yem10r4utc4c5qv1g1kz
+admin
+total 4
+drwxr-xr-x 7 root root  307 Dec 14 11:32 lobe-chat-db
+...
+```
 
 ### 诊断
 

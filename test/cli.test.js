@@ -310,6 +310,20 @@ test('exec runs a command on a localshell session and returns JSON result', asyn
   assert.equal(parsed.session.name, 'LocalShell');
 });
 
+test('exec --pretty formats result with headers and separated output blocks', async () => {
+  const dataDir = makeFixtureDataDir();
+  const res = await runCli(
+    ['exec', 'LocalShell', '--pretty', '--', 'printf "line1\\nline2\\n"; printf "warn\\n" >&2'],
+    { NXSHELL_DATA_DIR: dataDir }
+  );
+  assert.equal(res.code, 0, res.stderr);
+  assert.match(res.stdout, /^Session : LocalShell/m);
+  assert.match(res.stdout, /^Command : /m);
+  assert.match(res.stdout, /^Result  : exit 0/m);
+  assert.match(res.stdout, /----- stdout -----\nline1\nline2/);
+  assert.match(res.stdout, /----- stderr -----\nwarn/);
+});
+
 test('exec times out localshell commands', async () => {
   const dataDir = makeFixtureDataDir();
   const started = Date.now();

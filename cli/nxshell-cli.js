@@ -8,7 +8,7 @@ const {
   listSessionRecords,
 } = require('./lib/sessions');
 const { runSessionCommand, DEFAULT_TIMEOUT_MS, DEFAULT_MAX_OUTPUT_BYTES } = require('./lib/exec');
-const { runBastionCommand } = require('./lib/bastion');
+const { runBastionCommand, stripTerminal } = require('./lib/bastion');
 const { startMcpServer, LATEST_PROTOCOL_VERSION } = require('./lib/mcp');
 
 function getVersion() {
@@ -40,7 +40,9 @@ Commands:
         --target <ip|host>     Target host/IP to select inside the bastion menu
         --timeout <seconds>    Execution timeout (default 60, max 600)
         --max-output <size>    Max stdout/stderr bytes (e.g. 2m, default ${DEFAULT_MAX_OUTPUT_BYTES})
-        --json                 Print structured JSON result
+        --pretty               Print a human-friendly formatted result
+        --format <mode>        Output format: raw (default), pretty, json
+        --json                 Print structured JSON result (alias for --format json)
   mcp [--verbose]
       Start the NxShell MCP server on stdio (newline-delimited JSON-RPC).
   doctor [--json]
@@ -73,6 +75,38 @@ function parseTimeoutSeconds(value) {
   const parsed = Number(String(value).replace(/s$/i, ''));
   if (!Number.isFinite(parsed) || parsed <= 0) return null;
   return Math.min(Math.max(parsed, 0.1), 600);
+}
+
+function normalizePrettyText(text) {
+  if (!text) return '';
+  return stripTerminal(String(text)).replace(/\n+$/, '');
+}
+
+function printPrettyResult(result) {
+  const lines = [];
+  const sessionLabel = result.session.path || result.session.name || result.session.id;
+  lines.push(`Session : ${sessionLabel}${result.viaBastion ? ` -> ${result.target}` : ''}`);
+  if (result.viaBastion) {
+    lines.push(`Mode    : via bastion (${result.session.host})`);
+  }
+  lines.push(`Command : ${result.command}`);
+  const exitLabel = result.timedOut
+    ? 'TIMED OUT'
+    : result.exitCode === null
+      ? 'NO EXIT CODE'
+      : `exit ${result.exitCode}`;
+  lines.push(`Result  : ${exitLabel}${result.truncated ? ' (output truncated)' : ''}  [${result.durationMs} ms]`);
+  lines.push('');
+  lines.push('----- stdout -----');
+  const out = normalizePrettyText(result.stdout);
+  lines.push(out.length ? out : '(empty)');
+  const err = normalizePrettyText(result.stderr);
+  if (err.length) {
+    lines.push('');
+    lines.push('----- stderr -----');
+    lines.push(err);
+  }
+  process.stdout.write(lines.join('\n') + '\n');
 }
 
 function formatTable(rows, columns) {
@@ -150,7 +184,19 @@ function cmdSessions(args) {
 }
 
 async function cmdExec(args) {
-  let json = false;
+  let outputFormat = 'raw';
+  let outputFormatSet = false;
+  const setFormat = (fmt) => {
+    const normalized = fmt === 'text' ? 'raw' : fmt;
+    if (!['raw', 'pretty', 'json'].includes(normalized)) {
+      throw new Error(`Invalid format "${fmt}" (expected raw, pretty or json)`);
+    }
+    if (outputFormatSet && outputFormat !== normalized) {
+      throw new Error('Conflicting output format options');
+    }
+    outputFormat = normalized;
+    outputFormatSet = true;
+  };
   let timeoutSeconds = DEFAULT_TIMEOUT_MS / 1000;
   let maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES;
   let sessionQuery = '';
@@ -168,7 +214,11 @@ async function cmdExec(args) {
     if (arg === '--') {
       afterDoubleDash = true;
     } else if (arg === '--json') {
-      json = true;
+      setFormat('json');
+    } else if (arg === '--pretty') {
+      setFormat('pretty');
+    } else if (arg === '--format') {
+      setFormat(args[++i] || '');
     } else if (arg === '--session' || arg === '-s') {
       sessionQuery = args[++i] || '';
     } else if (arg === '--via' || arg === '--bastion') {
@@ -223,8 +273,10 @@ async function cmdExec(args) {
     const result = viaQuery
       ? await runBastionCommand(record, targetHost, command, runOptions)
       : await runSessionCommand(record, command, runOptions);
-    if (json) {
+    if (outputFormat === 'json') {
       process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    } else if (outputFormat === 'pretty') {
+      printPrettyResult(result);
     } else {
       if (result.stdout) process.stdout.write(result.stdout);
       if (result.stderr) process.stderr.write(result.stderr);
@@ -238,7 +290,7 @@ async function cmdExec(args) {
     if (typeof result.exitCode === 'number') return result.exitCode;
     return result.timedOut ? 124 : 1;
   } catch (e) {
-    if (json) {
+    if (outputFormat === 'json') {
       process.stdout.write(JSON.stringify({
         error: e.message || String(e),
         session: record ? record.publicInfo : undefined,
