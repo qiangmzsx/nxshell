@@ -244,10 +244,10 @@ export default {
 				// 目录节点不启动会话实例
 				return
 			}
-			// 尝试激活会话实例窗口
+			// 尝试激活已有的会话实例，没有则直接创建并连接
 			const sessionInstance = this.$sessionManager.matchSessionInstanceByConfig(sessCfg)
 			if (!sessionInstance) {
-				// 没有匹配到则创建新的实例
+				await this.$sessionManager.createSessionInstance(sessCfg)
 				return
 			}
 
@@ -259,6 +259,13 @@ export default {
 			const sessCfg = data.data.data
 			if (sessCfg.type === SESSION_CONFIG_TYPE.FOLDER) {
 				// 目录节点不启动会话实例
+				return
+			}
+			const sessionInstance = this.$sessionManager.matchSessionInstanceByConfig(sessCfg)
+			if (sessionInstance) {
+				this.$nextTick(() => {
+					this.activeSession(sessionInstance[0])
+				})
 				return
 			}
 			await this.$sessionManager.createSessionInstance(sessCfg)
