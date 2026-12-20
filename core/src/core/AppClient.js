@@ -1,5 +1,5 @@
 const os = require("os");
-const {ipcRenderer, clipboard, shell, desktopCapturer} = require("electron");
+const {ipcRenderer, clipboard, shell, desktopCapturer, webUtils} = require("electron");
 const remote = require("@electron/remote");
 const {RPCClient, ChannelClient, dispatch} = require("./AppRPC");
 const { version, portable, weblink}= require('../version')
@@ -162,6 +162,21 @@ const powertools = {
 
     getCurrentWindow() {
         return  remote.getCurrentWindow();
+    },
+
+    getPathForFile(file) {
+        // Electron >= 32 removed File.path; resolve real paths via webUtils.
+        if (!file) {
+            return '';
+        }
+        try {
+            if (webUtils && typeof webUtils.getPathForFile === 'function') {
+                return webUtils.getPathForFile(file) || '';
+            }
+            return file.path || '';
+        } catch (e) {
+            return file.path || '';
+        }
     },
 
     clipboardReadText() {

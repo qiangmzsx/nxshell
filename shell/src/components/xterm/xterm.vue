@@ -353,15 +353,19 @@ export default {
 				let item = evt.dataTransfer.items[i]
 				let entry = item.webkitGetAsEntry()
 				let file = evt.dataTransfer.files[i]
+				let filePath = window.powertools.getPathForFile(file)
+				if (!filePath) {
+					continue
+				}
 
-				if (entry.isDirectory) {
+				if (entry && entry.isDirectory) {
 					files.push({
-						path: file.path,
+						path: filePath,
 						isDir: true
 					})
 				} else {
 					files.push({
-						path: file.path,
+						path: filePath,
 						isDir: false
 					})
 				}

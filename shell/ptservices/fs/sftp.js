@@ -264,12 +264,13 @@ class SFTPFileSystem extends PtFileSystem {
     async exists(path) {
         try {
             await this.stat(path);
+            return true;
         } catch (e) {
-            if (e.message.trim() === "No such file") {
+            if (e && (e.code === 2 || /no such file|not found/i.test(e.message || ""))) {
                 return false;
             }
+            return false;
         }
-        return true;
     }
     
     async syncRemoteToLocal(remote_path, local_file) {

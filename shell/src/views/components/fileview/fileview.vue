@@ -1757,7 +1757,7 @@ export default {
 				} catch (err) {
 					const message = err.message
 					await this.$confirm(
-						this.T('home.fileview.confirm-dialogs.errors.download-error', message),
+						this.T('home.fileview.confirm-dialogs.errors.upload-error', message),
 						this.T('home.fileview.confirm-dialogs.errors.title'),
 						{
 							type: 'error'
