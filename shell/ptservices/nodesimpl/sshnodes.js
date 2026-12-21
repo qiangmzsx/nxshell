@@ -307,6 +307,17 @@ class SSHNodes extends NxNodeServer {
             hostInfo.username = await this.getUserName();
         }
 
+        if (hostInfo.jumpUuid && hostInfo.jumpConnId !== undefined && hostInfo.jumpConnId >= 0) {
+            const { getNodeSessionInstanceByUUID } = require("../nodes");
+            const jumpNode = getNodeSessionInstanceByUUID(hostInfo.jumpUuid);
+            if (!jumpNode || typeof jumpNode.openForwardOut !== "function") {
+                throw new Error("Jump session is not connected");
+            }
+            const forwarded = await jumpNode.openForwardOut(hostInfo.jumpConnId, authInfo.host, authInfo.port);
+            authInfo.sock = forwarded.stream;
+            sshSession.once("close", forwarded.release);
+        }
+
         if(hostInfo.proxy === 'socksv5') {
             authInfo.sock = await this._create_socks5({
                 host: authInfo.host,
@@ -456,6 +467,35 @@ class SSHNodes extends NxNodeServer {
                 reject(err);
             })
         })
+    }
+
+    async openForwardOut(connId, host, port) {
+        const conn = this.refConnection(connId);
+        try {
+            return await new Promise((resolve, reject) => {
+                conn.forwardOut("127.0.0.1", 0, host, port, (err, stream) => {
+                    if (err) {
+                        reject(err);
+                        return;
+                    }
+                    let released = false;
+                    const release = () => {
+                        if (released) {
+                            return;
+                        }
+                        released = true;
+                        try {
+                            stream.end();
+                        } catch (e) {}
+                        this.closeConnection(connId);
+                    };
+                    resolve({ stream, release });
+                });
+            });
+        } catch (e) {
+            this.closeConnection(connId);
+            throw e;
+        }
     }
 
     _create_socks5(proxy) {

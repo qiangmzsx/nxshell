@@ -62,6 +62,7 @@ import { xzmodem } from './xzmodem.js'
 import { create_iconv } from './iconv.js'
 import { createLogger } from '@/services/nxsys/logger'
 import mousetrap from 'mousetrap'
+import { parseTerminalCommand } from '../../../common/utils/sshCommand'
 
 export default {
 	name: 'XtermInstance',
@@ -82,6 +83,9 @@ export default {
 			backgroundColor: '#000',
 			sessionInstance: null,
 			enableSendToAllTerm: false,
+			nestedSshTargets: [],
+			terminalInputBuffer: '',
+			terminalInputNeedsScreen: false,
 			xtermMenu: [
 				{
 					label: 'home.session-instance.context-menu.copy',
@@ -302,6 +306,9 @@ export default {
 			if (!sessionInstance) {
 				return
 			}
+			this.nestedSshTargets = []
+			this.terminalInputBuffer = ''
+			this.terminalInputNeedsScreen = false
 			await sessionInstance.refresh()
 		},
 
@@ -332,6 +339,20 @@ export default {
 
 			const sessionConfig = this.$sessionManager.getSessionConfigByInstanceId(this.sessionInstanceId)
 			const sftpDirt = this.title || '/'
+			const nestedTarget = this.nestedSshTargets.length > 0
+				? this.nestedSshTargets[this.nestedSshTargets.length - 1]
+				: null
+			if (nestedTarget && sessionConfig) {
+				const canJumpViaSource = sessionConfig.config && sessionConfig.config.protocal === 'ssh'
+				await this.$sessionManager.createSFTPSessionInstance(sessionConfig, {
+					...nestedTarget,
+					username: nestedTarget.username || (sessionConfig.config && sessionConfig.config.username) || '',
+					sftpDirt,
+					jumpUuid: canJumpViaSource ? sessionConfig.uuid : '',
+					jumpConnId: canJumpViaSource ? connId : -1
+				})
+				return
+			}
 			let sftCfg = { ...sessionConfig }
 			sftCfg.config = { ...sftCfg.config, sftpDirt: sftpDirt, connId: connId }
 			await this.$sessionManager.createSFTPSessionInstance(sftCfg)
@@ -514,8 +535,80 @@ export default {
 				}
 			}
 		},
+		trackTerminalInput(data) {
+			if (typeof data !== 'string' || data.length === 0) {
+				return
+			}
+			let i = 0
+			while (i < data.length) {
+				const ch = data[i]
+				if (ch === '\x1b') {
+					// Ignore escape sequences such as arrow keys / history recall.
+					this.terminalInputBuffer = ''
+					this.terminalInputNeedsScreen = true
+					i++
+					if (data[i] === '[' || data[i] === 'O') {
+						i++
+						while (i < data.length && !/[A-Za-z~]/.test(data[i])) {
+							i++
+						}
+					}
+					if (i < data.length) {
+						i++
+					}
+					continue
+				}
+				if (ch === '\r' || ch === '\n') {
+					if (ch === '\n' && i > 0 && data[i - 1] === '\r') {
+						i++
+						continue
+					}
+					let line = this.terminalInputNeedsScreen ? '' : this.terminalInputBuffer.trim()
+					if (!line && this.$refs.xterm && typeof this.$refs.xterm.getInputLineString === 'function') {
+						line = this.$refs.xterm.getInputLineString()
+					}
+					this.handleTerminalCommandLine(line)
+					this.terminalInputBuffer = ''
+					this.terminalInputNeedsScreen = false
+					i++
+					continue
+				}
+				if (ch === '\x7f' || ch === '\b') {
+					this.terminalInputBuffer = this.terminalInputBuffer.slice(0, -1)
+					i++
+					continue
+				}
+				if (ch < ' ') {
+					// Ctrl+C / Ctrl+U / Tab etc. invalidate the local buffer.
+					this.terminalInputBuffer = ''
+					this.terminalInputNeedsScreen = true
+					i++
+					continue
+				}
+				this.terminalInputBuffer += ch
+				i++
+			}
+			if (this.terminalInputBuffer.length > 4096) {
+				this.terminalInputBuffer = this.terminalInputBuffer.slice(-4096)
+			}
+		},
+		handleTerminalCommandLine(line) {
+			const command = parseTerminalCommand(line)
+			if (!command) {
+				return
+			}
+			if (command.type === 'ssh') {
+				this.nestedSshTargets.push(command.target)
+				if (this.nestedSshTargets.length > 16) {
+					this.nestedSshTargets.shift()
+				}
+			} else if (command.type === 'exit' && this.nestedSshTargets.length > 0) {
+				this.nestedSshTargets.pop()
+			}
+		},
 		onXtermData(data) {
 			if (this.sessionConnect) {
+				this.trackTerminalInput(data)
 				this.iconv_to_charset.write(data)
 				if (this.enableSendToAllTerm) {
 					this.sendToAllTerm(data)

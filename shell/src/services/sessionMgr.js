@@ -588,19 +588,19 @@ class SessionManager extends EventEmitter {
      *
      * @param {SessionConfig} sessionConfig 会话配置
      * @param {Boolean} [background=false]  是否为后台会话，默认为false
+     * @param {Boolean} [forceNew=false]    是否强制新建会话实例，不复用进行中的创建任务
      */
-    async createSessionInstance(sessionConfig, background = false) {
-        // 首先获取此会话配置有没有正在创建会话的Job
-        let createJob = this.getSessionInstanceCreateJob(sessionConfig._id);
-        if (createJob) {
-            // 如果有直接等待就行了
-            try {
+    async createSessionInstance(sessionConfig, background = false, forceNew = false) {
+        let createJob = null;
+        if (!forceNew) {
+            // 首先获取此会话配置有没有正在创建会话的Job
+            createJob = this.getSessionInstanceCreateJob(sessionConfig._id);
+            if (createJob) {
+                // 如果有直接等待就行了
                 return await createJob.wait();
-            } catch (e) {
-                throw e;
             }
+            createJob = this.addSessionInstanceCreateJob(sessionConfig._id);
         }
-        createJob = this.addSessionInstanceCreateJob(sessionConfig._id);
 
         let createParam = {
             name: sessionConfig.name,
@@ -636,10 +636,14 @@ class SessionManager extends EventEmitter {
 
             return instance;
         } catch (e) {
-            createJob.reject(e);
+            if (createJob) {
+                createJob.reject(e);
+            }
             throw e;
         } finally {
-            this.sessionInstanceCreateJobFinish(sessionConfig._id);
+            if (createJob) {
+                this.sessionInstanceCreateJobFinish(sessionConfig._id);
+            }
         }
     }
 
@@ -650,13 +654,37 @@ class SessionManager extends EventEmitter {
         return this.createSessionInstance(new SessionConfig("Welcome", SESSION_CONFIG_TYPE.NODE, { sessType: SESSION_TYPES.WELCOME }));
     }
 
-    createSFTPSessionInstance(sessionConfig) {
+    createSFTPSessionInstance(sessionConfig, nestedTarget = null) {
+        const sourceConfig = sessionConfig.config || {};
         const sftpSession = {
-            ...sessionConfig.config
+            ...sourceConfig
         };
 
         sftpSession.sessType = SESSION_TYPES.SFTP;
         let sftp_name = sftpSession.hostName === "" ? sftpSession.hostAddress : sftpSession.hostName;
+        if (nestedTarget) {
+            const username = nestedTarget.username || sourceConfig.username || "";
+            sftpSession.hostAddress = nestedTarget.host;
+            sftpSession.hostPort = nestedTarget.port || 22;
+            sftpSession.username = username;
+            sftpSession.hostName = nestedTarget.host;
+            sftpSession.sftpDirt = nestedTarget.sftpDirt || sourceConfig.sftpDirt || "/";
+            // The nested host needs interactive authentication on its own connection.
+            sftpSession.authType = "keyboard-interactive";
+            delete sftpSession.password;
+            delete sftpSession.cert;
+            delete sftpSession.passphrase;
+            sftpSession.connId = -1;
+            if (nestedTarget.jumpUuid && nestedTarget.jumpConnId >= 0) {
+                sftpSession.jumpUuid = nestedTarget.jumpUuid;
+                sftpSession.jumpConnId = nestedTarget.jumpConnId;
+            } else {
+                delete sftpSession.jumpUuid;
+                delete sftpSession.jumpConnId;
+            }
+            sftp_name = username ? `${username}@${nestedTarget.host}` : nestedTarget.host;
+            return this.createSessionInstance(new SessionConfig(sftp_name, SESSION_CONFIG_TYPE.NODE, sftpSession), false, true);
+        }
         if (sftpSession.connId >= 0) {
             // reuse session uuid
             return this.createSessionInstance(new SessionConfig(sftp_name, SESSION_CONFIG_TYPE.NODE, sftpSession, "", sessionConfig.uuid));

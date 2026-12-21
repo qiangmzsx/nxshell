@@ -254,6 +254,32 @@ export default {
 			return lineString
 		},
 
+		getInputLineString() {
+			const terminal = this.terminal
+			if (!terminal) {
+				return ''
+			}
+			const buffer = terminal.buffer.active
+			const cursorLine = buffer.baseY + buffer.cursorY
+			let startLine = cursorLine
+			while (startLine > 0) {
+				const prevLine = buffer.getLine(startLine)
+				if (prevLine && prevLine.isWrapped) {
+					startLine--
+				} else {
+					break
+				}
+			}
+			let lineString = ''
+			for (let i = startLine; i <= cursorLine; i++) {
+				const line = buffer.getLine(i)
+				if (line) {
+					lineString += line.translateToString(i === cursorLine)
+				}
+			}
+			return lineString
+		},
+
 		openLog() {
 			this.logging = true
 		},

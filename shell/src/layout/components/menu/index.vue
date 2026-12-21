@@ -161,7 +161,8 @@ export default {
 			treeOpClipboard: {
 				data: null,
 				operate: ''
-			}
+			},
+			lastAutoCreatedSession: null
 		}
 	},
 	computed: {
@@ -247,28 +248,41 @@ export default {
 			// 尝试激活已有的会话实例，没有则直接创建并连接
 			const sessionInstance = this.$sessionManager.matchSessionInstanceByConfig(sessCfg)
 			if (!sessionInstance) {
+				const pendingCreate = this.$sessionManager.getSessionInstanceCreateJob(sessCfg._id)
+				if (!pendingCreate) {
+					this.lastAutoCreatedSession = {
+						configId: sessCfg._id,
+						at: Date.now()
+					}
+				}
 				await this.$sessionManager.createSessionInstance(sessCfg)
 				return
 			}
 
+			this.lastAutoCreatedSession = null
 			this.$nextTick(() => {
 				this.activeSession(sessionInstance[0])
 			})
 		},
-		async handleHostOpen(data) {
+		async handleHostOpen(data, forceCreate = false) {
 			const sessCfg = data.data.data
 			if (sessCfg.type === SESSION_CONFIG_TYPE.FOLDER) {
 				// 目录节点不启动会话实例
 				return
 			}
-			const sessionInstance = this.$sessionManager.matchSessionInstanceByConfig(sessCfg)
-			if (sessionInstance) {
-				this.$nextTick(() => {
-					this.activeSession(sessionInstance[0])
-				})
+			const now = Date.now()
+			const autoCreated = forceCreate ? null : this.lastAutoCreatedSession
+			this.lastAutoCreatedSession = null
+			if (
+				autoCreated &&
+				autoCreated.configId === sessCfg._id &&
+				now - autoCreated.at < 800
+			) {
+				// 双击未打开的会话时，单击事件已经创建了实例
 				return
 			}
-			await this.$sessionManager.createSessionInstance(sessCfg)
+			// 双击或右键连接总是打开新的终端会话
+			await this.$sessionManager.createSessionInstance(sessCfg, false, true)
 		},
 		/**
 		 * 处理会话树节点的移动（拖动）
